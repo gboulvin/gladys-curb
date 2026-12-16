@@ -1,153 +1,194 @@
 // -----------------------------------------------------------------------------
-// Device registry.
+// Curb devices: ONE Gladys device per Curb location (a home's energy monitor),
+// with its total consumption, solar production, net power and one power
+// feature per circuit.
 //
-// Add or remove device types here. Each device lives in its own file and
-// exposes the same shape:
-//   - key                        : short identifier (used in logs)
-//   - deviceExternalId(gladys)   : the device external_id (for dispatch)
-//   - buildDevice(gladys, config): the discovery payload sent to Gladys. Every
-//     feature carries `name`, `min`, `max`, `read_only` and `has_feedback`,
-//     even a text or image one (min: 0, max: 0): see switchDevice.js
-//   - onPoll(gladys, config)      (optional): periodic read, for a device
-//     published with a `poll_frequency` (see createPoller below)
-//   - onSetValue(gladys, {...})   (optional): run a user command
-//   - onGetImage(gladys, {...})   (optional): fresh camera capture, resolved
-//     as an `image/jpg;base64,...` string (cameras only)
-//   - startPush(gladys, config)   (optional): subscribe to a real-time stream
-//   - transport(gladys, config)   (optional): effective transport of the
-//     device, shown as a badge in Gladys. Either a plain string ('local' |
-//     'cloud' | 'unreachable') or an object `{ transport, degraded, message }`
-//     to also flag the "works, but not nominal" state (orange dot + tooltip)
-//   - identify(gladys, {...})     (optional): make the physical device signal
-//     itself (blink...), used by the `identify` manifest action
-//   - actions                     (optional): manifest action handlers, keyed
-//     by the action `key` declared in gladys-assistant-integration.json
-//   - sceneTriggers               (optional): keys of the manifest
-//     `scene_triggers` the device fires with `gladys.publishSceneEvent`
+// Everything lives here: the registry of the known locations (discovered from
+// the cloud), the discovery payload, the poller and the scene trigger.
 // -----------------------------------------------------------------------------
 
-import { DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
-import { weatherStation } from './weatherStation.js';
-import { switchDevice } from './switchDevice.js';
-import { light } from './light.js';
-import { plug } from './plug.js';
-import { motionSensor } from './motionSensor.js';
-import { camera } from './camera.js';
+import {
+  createLogger,
+  DEVICE_FEATURE_CATEGORIES,
+  DEVICE_FEATURE_TYPES,
+  DEVICE_FEATURE_UNITS,
+  DEVICE_POLL_FREQUENCIES,
+} from '@gladysassistant/integration-sdk';
 
-export const DEVICE_BLUEPRINTS = [weatherStation, switchDevice, light, plug, motionSensor, camera];
+const logger = createLogger({ name: 'devices' });
 
-// Every scene trigger key the devices fire: each one must be declared in the
-// manifest `scene_triggers` field, or the core answers 404 (see the tests).
-export const SCENE_TRIGGER_KEYS = DEVICE_BLUEPRINTS.flatMap((bp) => bp.sceneTriggers ?? []);
+export const DEVICE_TYPE = 'location';
+// Scene trigger key, as declared in the manifest. Keys are forever.
+export const HIGH_CONSUMPTION_TRIGGER = 'high_consumption';
+export const SCENE_TRIGGER_KEYS = [HIGH_CONSUMPTION_TRIGGER];
 
-/**
- * Build the discovery payload for Gladys (all devices).
- */
-export function buildDiscoveredDevices(gladys, config) {
-  return DEVICE_BLUEPRINTS.map((bp) => bp.buildDevice(gladys, config));
+const TOTALS = {
+  consumption: 'Consumption',
+  production: 'Production',
+  net: 'Net power',
+};
+const MAX_WATTS = 100_000;
+const HEARTBEAT_MS = 30 * 60 * 1000;
+
+// Known locations: { id, name, circuits: [{ id, label }] }, filled by refreshLocations.
+let locations = [];
+// Last consumption per location, to fire the trigger on the rising edge only.
+const wasHigh = new Map();
+// Last readings per location, for the widget and the scene action.
+const lastReadings = new Map();
+// Poll throttle (see createPoller).
+const lastReads = new Map();
+
+export function getLocations() {
+  return locations;
+}
+
+export function getLastReadings(locationId) {
+  return lastReadings.get(locationId);
+}
+
+/** Forget everything (config change, tests). */
+export function resetState() {
+  locations = [];
+  wasHigh.clear();
+  lastReadings.clear();
+  lastReads.clear();
+}
+
+function powerFeature(ids, key, name, readOnly = true) {
+  return {
+    name,
+    external_id: ids.feature(key),
+    category: DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
+    type: DEVICE_FEATURE_TYPES.ENERGY_SENSOR.POWER,
+    unit: DEVICE_FEATURE_UNITS.WATT,
+    min: -MAX_WATTS,
+    max: MAX_WATTS,
+    read_only: readOnly,
+    has_feedback: false,
+    keep_history: true,
+  };
+}
+
+export function consumptionFeatureId(gladys, locationId) {
+  return gladys.externalIds(DEVICE_TYPE, locationId).feature('consumption');
+}
+
+export function productionFeatureId(gladys, locationId) {
+  return gladys.externalIds(DEVICE_TYPE, locationId).feature('production');
+}
+
+export function buildDevice(gladys, location) {
+  const ids = gladys.externalIds(DEVICE_TYPE, location.id);
+  return {
+    name: `Curb ${location.name}`,
+    external_id: ids.device,
+    should_poll: true,
+    poll_frequency: DEVICE_POLL_FREQUENCIES.EVERY_MINUTES,
+    features: [
+      ...Object.entries(TOTALS).map(([key, name]) => powerFeature(ids, key, name)),
+      ...location.circuits.map((circuit) =>
+        powerFeature(ids, `circuit-${circuit.id}`, circuit.label),
+      ),
+    ],
+  };
+}
+
+export function buildDiscoveredDevices(gladys) {
+  return locations.map((location) => buildDevice(gladys, location));
+}
+
+export function findLocationByDevice(gladys, device) {
+  return locations.find(
+    (location) => gladys.externalIds(DEVICE_TYPE, location.id).device === device.external_id,
+  );
 }
 
 /**
- * Find the blueprint that owns a given device, from its external_id
- * (used to route onPoll / onSetValue / onGetImage to the right device).
+ * Ask the cloud for the locations and their circuits, and remember them.
+ * A location whose circuit list cannot be read keeps the ids as labels.
  */
-export function findBlueprintByDevice(gladys, device) {
-  return DEVICE_BLUEPRINTS.find((bp) => bp.deviceExternalId(gladys) === device.external_id);
+export async function refreshLocations(client) {
+  const found = await client.getLocations();
+  const next = [];
+  for (const location of found) {
+    const latest = await client.getLatest(location.id);
+    const labels = await client.getCircuitLabels(location.id).catch((err) => {
+      logger.warn(`Circuit labels unavailable for a location: ${err.message}`);
+      return new Map();
+    });
+    next.push({
+      ...location,
+      circuits: latest.circuits.map((circuit) => ({
+        id: circuit.id,
+        label: labels.get(circuit.id) ?? circuit.label,
+      })),
+    });
+  }
+  locations = next;
+  return locations;
+}
+
+/**
+ * Read one location, publish its states and fire the trigger when the
+ * consumption crosses the threshold upwards (one event per crossing, never
+ * one per poll).
+ */
+export async function pollLocation(gladys, client, location, config) {
+  const ids = gladys.externalIds(DEVICE_TYPE, location.id);
+  const latest = await client.getLatest(location.id);
+  lastReadings.set(location.id, latest);
+
+  const states = [
+    ...Object.keys(TOTALS).map((key) => ({
+      device_feature_external_id: ids.feature(key),
+      state: latest[key],
+    })),
+    ...latest.circuits
+      .filter((circuit) => location.circuits.some((known) => known.id === circuit.id))
+      .map((circuit) => ({
+        device_feature_external_id: ids.feature(`circuit-${circuit.id}`),
+        state: circuit.power,
+      })),
+  ];
+  // Only changed values are sent (rate limit); the heartbeat keeps them dated.
+  await gladys.publishChangedStates(states, { heartbeat: HEARTBEAT_MS });
+
+  const high = latest.consumption >= config.high_power_threshold;
+  if (high && !wasHigh.get(location.id)) {
+    await gladys.publishSceneEvent(HIGH_CONSUMPTION_TRIGGER, {
+      device: ids.device,
+      location: location.name,
+      power: latest.consumption,
+      threshold: config.high_power_threshold,
+    });
+  }
+  wasHigh.set(location.id, high);
+  return latest;
 }
 
 // Gladys' poll ticks drift by a few milliseconds: a read due within the next
-// half-minute runs now, so a 300 s interval does not slip to 360 s.
+// half-minute runs now.
 const POLL_TOLERANCE_MS = DEVICE_POLL_FREQUENCIES.EVERY_MINUTES / 2;
 
 /**
- * Create the `onPoll` dispatcher: route the poll to the owner blueprint, at
- * the refresh interval the user chose (`poll_frequency` config, in seconds).
- *
- * Gladys polls a device at a fixed pace, read once when the device is
- * created and at most once a minute (DEVICE_POLL_FREQUENCIES). The polled
- * devices declare that minute, and the slower interval of the config is
- * applied here by skipping the polls in between: the user can change it at
- * any time, without re-creating the devices.
- *
- * Resolves `true` when the device was read, `false` when the poll was
- * skipped. A read that throws is retried at the next poll.
+ * `onPoll` dispatcher honouring the user's `poll_frequency` (seconds) by
+ * skipping the polls in between. Resolves `true` when the device was read.
  */
 export function createPoller() {
-  const lastReads = new Map();
-  return async function pollDevice(gladys, device, config) {
-    const blueprint = findBlueprintByDevice(gladys, device);
-    if (!blueprint || typeof blueprint.onPoll !== 'function') {
-      return false;
-    }
+  return async function pollDevice(gladys, client, device, config) {
+    const location = findLocationByDevice(gladys, device);
+    if (!location) return false;
     const now = Date.now();
-    const lastRead = lastReads.get(device.external_id);
+    const lastRead = lastReads.get(location.id);
     if (
       lastRead !== undefined &&
       now - lastRead < config.poll_frequency * 1000 - POLL_TOLERANCE_MS
     ) {
       return false;
     }
-    await blueprint.onPoll(gladys, config);
-    lastReads.set(device.external_id, now);
+    await pollLocation(gladys, client, location, config);
+    lastReads.set(location.id, now);
     return true;
-  };
-}
-
-/**
- * Build the `publishTransports` payload: one entry per blueprint that reports
- * its effective transport (dual-channel devices). Devices with a single,
- * obvious channel simply do not implement `transport()`.
- *
- * A blueprint returns either a plain transport string, or an object
- * `{ transport, degraded, message }` when it needs to flag a degraded state
- * (SDK v0.7+): "it works, but not in the nominal mode" — e.g. local preferred
- * but refused, falling back to cloud. Entries WITHOUT `degraded` clear a
- * previously published degraded state, so nominal blueprints have nothing
- * special to do.
- */
-export function buildTransportEntries(gladys, config) {
-  return DEVICE_BLUEPRINTS.filter((bp) => typeof bp.transport === 'function').map((bp) => {
-    const reported = bp.transport(gladys, config);
-    const entry = typeof reported === 'string' ? { transport: reported } : reported;
-    return { external_id: bp.deviceExternalId(gladys), ...entry };
-  });
-}
-
-/**
- * Make a device signal itself (blink...) so the user can spot it among
- * identical hardware. Resolves `false` when the device has no way to.
- *
- * Written once, reached from three surfaces: the `identify` manifest action
- * (Configuration screen), the `identify_device` scene action (src/scenes.js)
- * and the button of the `demo_status` dashboard widget (src/widgets.js).
- */
-export async function signalDevice(gladys, externalId, config) {
-  const blueprint = findBlueprintByDevice(gladys, { external_id: externalId });
-  if (!blueprint || typeof blueprint.identify !== 'function') {
-    return false;
-  }
-  await blueprint.identify(gladys, { config });
-  return true;
-}
-
-/**
- * Handler of the `identify` manifest action: make the chosen device signal
- * itself, and say so under the button.
- *
- * `externalId` comes from the action's dynamic select (`"source": "devices"`
- * in the manifest): the Configuration screen populates the options with the
- * integration's OWN created devices (label = device name, value =
- * external_id), so the user never copies an identifier by hand.
- */
-export async function identifyDevice(gladys, externalId, config) {
-  if (!(await signalDevice(gladys, externalId, config))) {
-    return {
-      en: 'This device has no way to signal itself.',
-      fr: 'Cet appareil ne peut pas se signaler.',
-    };
-  }
-  return {
-    en: 'Look around: the device is signalling itself.',
-    fr: "Regardez autour de vous : l'appareil se signale.",
   };
 }

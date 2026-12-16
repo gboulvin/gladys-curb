@@ -12,6 +12,13 @@ the notes of the version's GitHub Release.
 
 ### Added
 
-- First version of the Curb integration, created from the Gladys JavaScript template.
+- First version of the Curb integration (Curb cloud): one device per location with consumption, production, net power and one power feature per circuit.
+- `high_consumption` scene trigger, `refresh_readings` scene action and `curb_status` dashboard widget.
+- `test_connection` configuration action; documentation and manifest texts in English, French, German and Spanish.
+
+### Changed
+
+- Cloud-only transport; demo devices, weather example and their tests removed from the template.
+- Checked the SDK against its latest version (`@gladysassistant/integration-sdk` 0.16.1, no upgrade available).
 
 [Unreleased]: https://github.com/gboulvin/gladys-curb/commits/main

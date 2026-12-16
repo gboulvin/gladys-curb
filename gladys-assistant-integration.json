@@ -3,177 +3,280 @@
   "type": "device",
   "name": "Curb",
   "description": {
-    "en": "Moniteurs d'énergie Curb",
-    "fr": "Intégration Curb pour Gladys Assistant.",
-    "de": "Curb-Integration für Gladys Assistant.",
-    "es": "Integración de Curb para Gladys Assistant."
+    "en": "Curb energy monitors: live power per home and circuit",
+    "fr": "Moniteurs d'énergie Curb : puissance en direct par logement et circuit",
+    "de": "Curb-Energiemonitore: Echtzeitleistung pro Haus und Stromkreis",
+    "es": "Monitores de energía Curb: potencia en directo por hogar y circuito"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-curb:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-curb/main/cover.png",
   "categories": ["energy"],
-  "transports": ["local", "cloud"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Curb account",
+        "fr": "Compte Curb",
+        "de": "Curb-Konto",
+        "es": "Cuenta Curb"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Sign in with your Curb account and the API client ID and secret provided by Curb. Then scan for devices.",
+        "fr": "Connectez-vous avec votre compte Curb et l'ID et le secret client d'API fournis par Curb. Lancez ensuite la recherche d'appareils.",
+        "de": "Melden Sie sich mit Ihrem Curb-Konto und der von Curb bereitgestellten API-Client-ID und dem Secret an. Starten Sie dann die Gerätesuche.",
+        "es": "Inicie sesión con su cuenta Curb y el ID y secreto de cliente de API que proporciona Curb. Después busque dispositivos."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://energycurb.com",
+          "label": {
+            "en": "Curb website",
+            "fr": "Site de Curb",
+            "de": "Curb-Webseite",
+            "es": "Sitio de Curb"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
+      "key": "username",
+      "type": "string",
       "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "label": {
+        "en": "Username (email)",
+        "fr": "Identifiant (e-mail)",
+        "de": "Benutzername (E-Mail)",
+        "es": "Usuario (correo)"
+      },
+      "placeholder": {
+        "en": "you@example.com",
+        "fr": "vous@exemple.fr",
+        "de": "sie@beispiel.de",
+        "es": "usted@ejemplo.es"
+      }
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
+      "key": "password",
+      "type": "secret",
       "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      }
     },
     {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "key": "client_id",
+      "type": "string",
+      "required": true,
+      "label": {
+        "en": "API client ID",
+        "fr": "ID client d'API",
+        "de": "API-Client-ID",
+        "es": "ID de cliente de API"
+      }
+    },
+    {
+      "key": "client_secret",
+      "type": "secret",
+      "required": true,
+      "label": {
+        "en": "API client secret",
+        "fr": "Secret client d'API",
+        "de": "API-Client-Secret",
+        "es": "Secreto de cliente de API"
+      }
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
-      },
       "required": false,
-      "default": 300,
+      "default": 60,
       "min": 60,
-      "max": 3600
+      "max": 3600,
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
+      "description": {
+        "en": "How often power is read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture de la puissance, en secondes (une minute minimum).",
+        "de": "Wie oft die Leistung gelesen wird, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura de la potencia, en segundos (mínimo un minuto)."
+      }
+    },
+    {
+      "key": "high_power_threshold",
+      "type": "number",
+      "required": false,
+      "default": 8000,
+      "min": 0,
+      "max": 100000,
+      "label": {
+        "en": "High consumption threshold (W)",
+        "fr": "Seuil de forte consommation (W)",
+        "de": "Schwelle für hohen Verbrauch (W)",
+        "es": "Umbral de consumo alto (W)"
+      },
+      "description": {
+        "en": "Consumption above which the \"High consumption\" scene trigger fires.",
+        "fr": "Consommation au-delà de laquelle le déclencheur « Forte consommation » se produit.",
+        "de": "Verbrauch, ab dem der Szenen-Auslöser „Hoher Verbrauch“ ausgelöst wird.",
+        "es": "Consumo a partir del cual se activa el disparador «Consumo alto»."
+      }
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "test_connection",
+      "timeout_seconds": 30,
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      }
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "high_consumption",
+      "label": {
+        "en": "High consumption",
+        "fr": "Forte consommation",
+        "de": "Hoher Verbrauch",
+        "es": "Consumo alto"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "The consumption of a location went above the configured threshold.",
+        "fr": "La consommation d'un site a dépassé le seuil configuré.",
+        "de": "Der Verbrauch eines Standorts hat die eingestellte Schwelle überschritten.",
+        "es": "El consumo de una ubicación superó el umbral configurado."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Location",
+            "fr": "Site",
+            "de": "Standort",
+            "es": "Ubicación"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "location",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Location name",
+            "fr": "Nom du site",
+            "de": "Name des Standorts",
+            "es": "Nombre de la ubicación"
+          }
+        },
+        {
+          "key": "power",
+          "type": "number",
+          "label": {
+            "en": "Consumption (W)",
+            "fr": "Consommation (W)",
+            "de": "Verbrauch (W)",
+            "es": "Consumo (W)"
+          }
+        },
+        {
+          "key": "threshold",
+          "type": "number",
+          "label": {
+            "en": "Threshold (W)",
+            "fr": "Seuil (W)",
+            "de": "Schwelle (W)",
+            "es": "Umbral (W)"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "refresh_readings",
+      "timeout_seconds": 30,
+      "label": {
+        "en": "Refresh Curb readings",
+        "fr": "Rafraîchir les mesures Curb",
+        "de": "Curb-Messwerte aktualisieren",
+        "es": "Actualizar mediciones de Curb"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Read the Curb cloud now, for one location or all of them.",
+        "fr": "Lit le cloud Curb maintenant, pour un site ou tous.",
+        "de": "Liest die Curb-Cloud jetzt, für einen oder alle Standorte.",
+        "es": "Lee la nube de Curb ahora, para una ubicación o todas."
+      },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "label": {
+            "en": "Location",
+            "fr": "Site",
+            "de": "Standort",
+            "es": "Ubicación"
+          }
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "key": "locations",
+          "type": "number",
+          "label": {
+            "en": "Locations read",
+            "fr": "Sites lus",
+            "de": "Gelesene Standorte",
+            "es": "Ubicaciones leídas"
+          }
+        },
+        {
+          "key": "consumption",
+          "type": "number",
+          "label": {
+            "en": "Total consumption (W)",
+            "fr": "Consommation totale (W)",
+            "de": "Gesamtverbrauch (W)",
+            "es": "Consumo total (W)"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "curb_status",
+      "icon": "zap",
+      "action_timeout_seconds": 30,
+      "label": {
+        "en": "Curb power",
+        "fr": "Puissance Curb",
+        "de": "Curb-Leistung",
+        "es": "Potencia Curb"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Live consumption and production of your Curb locations, with a refresh button.",
+        "fr": "Consommation et production en direct de vos sites Curb, avec un bouton de rafraîchissement.",
+        "de": "Verbrauch und Erzeugung Ihrer Curb-Standorte live, mit Aktualisierungs-Schaltfläche.",
+        "es": "Consumo y producción en directo de sus ubicaciones Curb, con botón de actualización."
+      }
     }
   ]
 }
