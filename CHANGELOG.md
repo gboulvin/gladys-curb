@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
 ### Added
 
 - First version of the Curb integration (Curb cloud): one device per location with consumption, production, net power and one power feature per circuit.
@@ -21,4 +23,5 @@ the notes of the version's GitHub Release.
 - Cloud-only transport; demo devices, weather example and their tests removed from the template.
 - Checked the SDK against its latest version (`@gladysassistant/integration-sdk` 0.16.1, no upgrade available).
 
-[Unreleased]: https://github.com/gboulvin/gladys-curb/commits/main
+[Unreleased]: https://github.com/gboulvin/gladys-curb/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gboulvin/gladys-curb/releases/tag/v1.1.0
